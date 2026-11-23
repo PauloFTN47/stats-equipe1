@@ -228,6 +228,8 @@ details.past .event.valid, details.past .event.tbc { opacity: .75; }
 .pres-staff .pn.none { color: var(--muted); }
 .pres-staff details { margin-top: 6px; }
 .pres-staff summary { cursor: pointer; color: var(--muted); }
+.hero .pres-staff { border-top-color: currentColor; }
+.hero .pres-staff .ph span, .hero .pres-staff summary, .hero .pres-staff .pn.none { color: inherit; opacity: .85; }
 
 .grid > div { min-width: 0; }
 input[type="date"] { min-width: 0; -webkit-appearance: none; appearance: none; }

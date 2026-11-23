@@ -813,7 +813,18 @@
 
   function presenceNode(e, today, ctx) {
     if (!ctx) return null;
-    return ctx.staff ? staffPresenceNode(e, today) : playerPresenceNode(e, today, ctx);
+    return ctx.staff ? staffPresenceNode(e, today) : playerPresenceBlock(e, today, ctx);
+  }
+
+  // Côté joueur : ses boutons de réponse, puis la liste de ceux qui viennent ou non.
+  function playerPresenceBlock(e, today, ctx) {
+    var btns = playerPresenceNode(e, today, ctx);
+    var list = staffPresenceNode(e, today, true);
+    if (!btns && !list) return null;
+    var wrap = el('div', 'pres-wrap');
+    if (btns) wrap.appendChild(btns);
+    if (list) wrap.appendChild(list);
+    return wrap;
   }
 
   function playerPresenceNode(e, today, ctx) {
@@ -841,6 +852,12 @@
     function apply(st) {
       e.myStatus = st;
       e.mine = st === 'present' || st === 'sat' || st === 'sun';
+      // La liste des présents reflète tout de suite le choix du joueur (sans attendre le rechargement).
+      var me = state.session.player;
+      ['present', 'sat', 'sun', 'absent'].forEach(function (k) {
+        e[k] = (e[k] || []).filter(function (n) { return n !== me; });
+        if (st === k) e[k].push(me);
+      });
     }
     try {
       if (SIM) {
@@ -868,16 +885,17 @@
   }
 
   // Staff : qui est présent, qui ne vient qu'un jour, qui n'est pas disponible, et pour les dates validées à venir, qui n'a pas répondu.
-  function staffPresenceNode(e, today) {
+  // forPlayer : même liste, sans le total « sur N » ni la liste « sans réponse » (réservés au staff).
+  function staffPresenceNode(e, today, forPlayer) {
     if (isAnnounce(e)) return null;
-    var yes = e.present || [], sat = e.sat || [], sun = e.sun || [], no = e.absent || [], wait = e.waiting || [];
+    var yes = e.present || [], sat = e.sat || [], sun = e.sun || [], no = e.absent || [], wait = forPlayer ? [] : (e.waiting || []);
     var open = presenceOpen(e, today);
     if (!open && !yes.length && !sat.length && !sun.length && !no.length) return null;
     var box = el('div', 'pres-staff');
     var head = el('div', 'ph');
     if (e.status === 'Validé') {
       head.appendChild(el('b', null, yes.length + (yes.length > 1 ? ' présents' : ' présent')));
-      if (open) head.appendChild(el('span', null, ' sur ' + (yes.length + sat.length + sun.length + no.length + wait.length)));
+      if (open && !forPlayer) head.appendChild(el('span', null, ' sur ' + (yes.length + sat.length + sun.length + no.length + wait.length)));
     } else {
       head.appendChild(el('b', null, no.length + (no.length > 1 ? ' indisponibles' : ' indisponible')));
       head.appendChild(el('span', null, ' (date à confirmer)'));
@@ -911,7 +929,7 @@
     h.appendChild(el('div', 'hd', dayText(e.date, today) + (e.end ? ' → ' + dayText(e.end, today) : '')));
     h.appendChild(el('div', 'hp', e.place ? 'Lieu : ' + e.place : 'Lieu à communiquer'));
     if (e.info) h.appendChild(el('div', 'hi', e.info));
-    if (ctx && !ctx.staff) { var pres = playerPresenceNode(e, today, ctx); if (pres) h.appendChild(pres); }
+    if (ctx && !ctx.staff) { var pres = playerPresenceBlock(e, today, ctx); if (pres) h.appendChild(pres); }
     return h;
   }
 

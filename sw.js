@@ -2,14 +2,14 @@
 // Les appels à l'API Apps Script ne passent jamais par le cache.
 // Pour publier une nouvelle version de l'appli : changer le numéro ci-dessous ET le « ?v= » de styles.css, theme.js, app.js et config.js
 // dans index.html et dans la liste SHELL (le navigateur ne peut plus mélanger ancien et nouveau fichier).
-var VERSION = 'stats-castel-v30';
+var VERSION = 'stats-castel-v31';
 var SHELL = [
   './',
   'index.html',
-  'styles.css?v=30',
-  'app.js?v=30',
-  'config.js?v=30',
-  'theme.js?v=30',
+  'styles.css?v=31',
+  'app.js?v=31',
+  'config.js?v=31',
+  'theme.js?v=31',
   'manifest.webmanifest',
   'icons/icon-192.png',
   'icons/icon-512.png',
