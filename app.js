@@ -2013,14 +2013,16 @@
     renderTestsHistory();
   }
 
-  function testsTable(rows, firstLabel, firstOf) {
+  function testsTable(rows, firstLabel, firstOf, extra) {
     var tb = el('table', 'stats tests');
     var head = el('tr');
     [firstLabel, 'Drive', 'Wedg.', 'Putt.', 'Chip'].forEach(function (h) { head.appendChild(el('th', null, h)); });
     tb.appendChild(head);
     rows.forEach(function (r) {
       var tr = el('tr');
-      tr.appendChild(el('th', null, firstOf(r)));
+      var first = el('th', null, firstOf(r));
+      if (extra) extra(r, first);
+      tr.appendChild(first);
       var show = function (v, max) { return v === null || v === undefined ? '–' : v + '/' + max; };
       var td = el('td', null, show(r.drive, 15));
       if (r.seq) {
@@ -2093,26 +2095,109 @@
 
   /* -- staff : résultats de toute l'équipe, par date -- */
 
+  function testsSummary(rows) {
+    var box = el('div');
+    var has = function (r, k) { return r[k] !== null && r[k] !== undefined; };
+    var names = { drive: 'Drive', wedging: 'Wedging', putting: 'Putting', chip: 'Chip-putt' };
+    var tb = el('table', 'stats tests');
+    var head = el('tr');
+    ['Atelier', 'Moyenne', 'Meilleur', 'Saisies'].forEach(function (h) { head.appendChild(el('th', null, h)); });
+    tb.appendChild(head);
+    T_PARTS.forEach(function (p) {
+      var k = p[0], got = rows.filter(function (r) { return has(r, k); });
+      var tr = el('tr');
+      tr.appendChild(el('th', null, names[k]));
+      var avg = '–', best = el('td', null, '–');
+      if (got.length) {
+        avg = (got.reduce(function (t, r) { return t + r[k]; }, 0) / got.length).toFixed(1).replace('.', ',') + '/' + p[2];
+        var top = Math.max.apply(null, got.map(function (r) { return r[k]; }));
+        var who = got.filter(function (r) { return r[k] === top; }).map(function (r) { return r.player; });
+        best.textContent = top + '/' + p[2];
+        best.appendChild(el('small', null, who.length > 2 ? who.length + ' joueurs' : who.join(', ')));
+      }
+      tr.appendChild(el('td', null, avg));
+      tr.appendChild(best);
+      tr.appendChild(el('td', null, got.length + '/' + rows.length));
+      tb.appendChild(tr);
+    });
+    box.appendChild(tb);
+
+    var left = 0, right = 0, balls = 0;
+    rows.forEach(function (r) {
+      if (!r.seq) return;
+      balls += r.seq.length; left += r.seq.split('G').length - 1; right += r.seq.split('D').length - 1;
+    });
+    if (balls) box.appendChild(el('p', 'small', 'Drives ratés : ' + left + ' à gauche, ' + right + ' à droite, sur ' + balls + ' balles.'));
+
+    var missing = [];
+    rows.forEach(function (r) {
+      var m = T_PARTS.filter(function (p) { return !has(r, p[0]); }).map(function (p) { return names[p[0]].toLowerCase(); });
+      if (m.length) missing.push(r.player + ' : ' + m.join(', '));
+    });
+    if (missing.length) {
+      box.appendChild(el('p', 'hint small', 'Reste à saisir'));
+      missing.forEach(function (t) { box.appendChild(el('div', 'hint', t)); });
+    }
+    return box;
+  }
+
   async function loadStaffTests() {
     var box = $('s-tests-body');
     box.textContent = '';
     try {
       var res = await postStaff('staff_tests');
-      if (!state.staff || !res.ok || !res.rows.length) return;
-      var dates = res.rows.map(function (r) { return r.date; }).filter(function (v, i, a) { return a.indexOf(v) === i; });
-      var c = card('Tests d’entraînement', 'G et D : drives ratés à gauche et à droite.');
+      if (!state.staff || !res.ok) return;
+      showStaffTests(res.rows);
+    } catch (e) { /* hors ligne : la synthèse reste affichée */ }
+  }
+
+  function showStaffTests(rows, wanted, done) {
+    var box = $('s-tests-body');
+    box.textContent = '';
+    if (!rows.length && !done) return;
+    var c = card('Tests d’entraînement', 'G et D : drives ratés à gauche et à droite.');
+    var msg = el('div', 'msg'); msg.id = 't-msg-staff'; msg.hidden = true; msg.setAttribute('role', 'alert');
+    if (rows.length) {
+      var dates = rows.map(function (r) { return r.date; }).filter(function (v, i, a) { return a.indexOf(v) === i; });
       var sel = el('select'); sel.setAttribute('aria-label', 'Date de la séance');
       dates.forEach(function (v) { var o = el('option', null, frDate(v)); o.value = v; sel.appendChild(o); });
+      if (dates.indexOf(wanted) >= 0) sel.value = wanted;
       var holder = el('div');
       var draw = function () {
         holder.textContent = '';
-        holder.appendChild(testsTable(res.rows.filter(function (r) { return r.date === sel.value; }), 'Joueur', function (r) { return r.player; }));
+        var day = rows.filter(function (r) { return r.date === sel.value; });
+        holder.appendChild(el('h2', 't-title', 'Synthèse · ' + day.length + ' joueur' + (day.length > 1 ? 's' : '')));
+        holder.appendChild(testsSummary(day));
+        holder.appendChild(el('h2', 't-title', 'Par joueur'));
+        /* Suppression réservée au capitaine (le serveur le vérifie aussi). */
+        holder.appendChild(testsTable(day, 'Joueur', function (r) { return r.player; }, can('mental') ? deleteButton : null));
       };
       sel.addEventListener('change', draw);
       c.appendChild(sel); c.appendChild(holder); draw();
-      box.textContent = '';
-      box.appendChild(c);
-    } catch (e) { /* hors ligne : la synthèse reste affichée */ }
+    }
+    c.appendChild(msg);
+    box.appendChild(c);
+    if (done) setMsg('t-msg-staff', done, 'ok');
+  }
+
+  /* Deux touches : la première demande confirmation, la seconde supprime. */
+  function deleteButton(r, cell) {
+    var b = el('button', 'link t-del', 'Supprimer'); b.type = 'button';
+    var sure = false;
+    b.addEventListener('click', async function () {
+      if (!sure) { sure = true; b.textContent = 'Confirmer la suppression'; return; }
+      b.disabled = true; b.textContent = 'Suppression…';
+      try {
+        var res = await postStaff('staff_tests_delete', { target: r.player, date: r.date });
+        if (!state.staff) return;
+        if (res.ok) return showStaffTests(res.rows, r.date, 'Séance de ' + r.player + ' du ' + frDate(r.date) + ' supprimée.');
+        staffFail(res.error || { code: 'SERVER', message: 'Erreur inconnue.' }, 't-msg-staff');
+      } catch (e) {
+        setMsg('t-msg-staff', 'Pas de réponse du réseau. Touche « Synthèse » pour vérifier si la séance est encore là.', 'err');
+      }
+      sure = false; b.disabled = false; b.textContent = 'Supprimer';
+    });
+    cell.appendChild(b);
   }
 
   boot();
