@@ -1895,12 +1895,24 @@
 
   var T_SCORES = [['wedging', 'Wedging', 9, 'paliers validés'], ['putting', 'Putting court', 24, 'putts rentrés'], ['chip', 'Chip-putt', 9, 'balles en 2 coups ou moins']];
   var T_SERIES = ['Balles 1 à 5 : une balle ratée vaut 0', 'Balles 6 à 10 : ratée à droite = −1', 'Balles 11 à 15 : ratée à gauche = −1'];
-  var tests = { rows: null };
+  var T_PARTS = [['drive', 'le drive', 15], ['wedging', 'le wedging', 9], ['putting', 'le putting court', 24], ['chip', 'le chip-putt', 9]];
+  var tests = { rows: null, cur: null };
 
+  function tEmpty() { return { player: state.session.player, date: state.data.today, balls15: [], wedging: '', putting: '', chip: '' }; }
+  function tPending(d) { return d.balls15.some(Boolean) || d.wedging !== '' || d.putting !== '' || d.chip !== ''; }
+
+  /* Le téléphone ne garde que les ateliers pas encore validés. */
   function tDraft() {
     var d = load('stats.tdraft', null);
-    if (!d || d.player !== state.session.player) d = { player: state.session.player, date: state.data.today, balls15: [], wedging: '', putting: '', chip: '' };
+    if (!d || d.player !== state.session.player || !tPending(d)) d = tEmpty();
+    d.saved = {};
     return d;
+  }
+
+  function tStore(d) {
+    var c = { player: d.player, date: d.date, balls15: d.saved.drive ? [] : d.balls15 };
+    ['wedging', 'putting', 'chip'].forEach(function (k) { c[k] = d.saved[k] ? '' : d[k]; });
+    if (tPending(c)) save('stats.tdraft', c); else drop('stats.tdraft');
   }
 
   function driveScore(a) {
@@ -1930,23 +1942,45 @@
     box.appendChild(l); box.appendChild(i);
   }
 
+  /* Bouton de validation propre à un atelier, avec son message et le score déjà enregistré. */
+  function tAction(c, d, part) {
+    var ok = el('div', 't-ok'); ok.id = 't-ok-' + part[0]; ok.hidden = true;
+    var send = el('button', null, 'Valider ' + part[1]); send.type = 'button'; send.id = 't-send-' + part[0];
+    var msg = el('div', 'msg'); msg.id = 't-msg-' + part[0]; msg.hidden = true; msg.setAttribute('role', 'alert');
+    send.addEventListener('click', function () { sendTest(d, part); });
+    c.appendChild(ok); c.appendChild(send); c.appendChild(msg);
+  }
+
+  function tStatus() {
+    var d = tests.cur;
+    var row = (tests.rows || []).filter(function (r) { return r.date === d.date; })[0];
+    T_PARTS.forEach(function (p) {
+      var n = $('t-ok-' + p[0]);
+      if (!n) return;
+      var v = row ? row[p[0]] : null;
+      n.hidden = v === null || v === undefined;
+      n.textContent = n.hidden ? '' : '✓ Enregistré : ' + v + ' / ' + p[2];
+    });
+  }
+
   function renderTests() {
     var box = $('tests-box'); box.textContent = '';
-    var d = tDraft();
-    var keep = function () { save('stats.tdraft', d); };
-    var c = card('Saisir mes tests', 'Tu peux enregistrer après chaque atelier : les scores d’une même date se complètent.');
+    var d = tDraft(); tests.cur = d;
+    var changed = function (part) { d.saved[part] = false; hideMsg('t-msg-' + part); tStore(d); };
+    var c = card('Saisir mes tests', 'Valide chaque atelier dès qu’il est fini.');
 
     var dl = el('label', null, 'Date'); dl.setAttribute('for', 't-date');
     var di = el('input'); di.id = 't-date'; di.type = 'date'; di.max = state.data.today; di.value = d.date;
-    di.addEventListener('change', function () { d.date = di.value; keep(); });
+    di.addEventListener('change', function () { d.date = di.value; d.saved = {}; tStore(d); tStatus(); });
     c.appendChild(dl); c.appendChild(di);
+    box.appendChild(c);
 
+    c = card('Drive (15 balles, piste de 25 m)');
     var total = el('div', 'live');
     var count = function () {
       var n = d.balls15.filter(Boolean).length;
       total.textContent = 'Drive : ' + (n ? driveScore(d.balls15) + ' / 15 · ' + n + ' balle' + (n > 1 ? 's notées' : ' notée') + ' sur 15' : 'note tes 15 balles');
     };
-    c.appendChild(el('h2', 't-title', 'Drive (15 balles, piste de 25 m)'));
     for (var i = 0; i < 15; i++) {
       if (i % 5 === 0) c.appendChild(el('p', 'hint small', T_SERIES[i / 5]));
       var row = el('div', 'ball');
@@ -1958,23 +1992,22 @@
         b.addEventListener('click', function () {
           d.balls15[idx] = d.balls15[idx] === o[0] ? '' : o[0];
           Array.prototype.forEach.call(b.parentNode.querySelectorAll('button'), function (x) { x.setAttribute('aria-pressed', String(x === b && !!d.balls15[idx])); });
-          keep(); count();
+          changed('drive'); count();
         });
         row.appendChild(b);
       });
       c.appendChild(row);
     }
     count(); c.appendChild(total);
-
-    T_SCORES.forEach(function (t) {
-      tField(c, 't-' + t[0], t[1] + ' — ' + t[3] + ' sur ' + t[2], d[t[0]], 0, t[2], function (v) { d[t[0]] = v; keep(); });
-    });
-
-    var send = el('button', null, 'Enregistrer mes tests'); send.type = 'button'; send.id = 't-send';
-    var msg = el('div', 'msg'); msg.id = 't-msg'; msg.hidden = true; msg.setAttribute('role', 'alert');
-    send.addEventListener('click', function () { sendTests(d); });
-    c.appendChild(send); c.appendChild(msg);
+    tAction(c, d, T_PARTS[0]);
     box.appendChild(c);
+
+    T_SCORES.forEach(function (t, k) {
+      var sc = card(t[1]);
+      tField(sc, 't-' + t[0], t[3].charAt(0).toUpperCase() + t[3].slice(1) + ' sur ' + t[2], d[t[0]], 0, t[2], function (v) { d[t[0]] = v; changed(t[0]); });
+      tAction(sc, d, T_PARTS[k + 1]);
+      box.appendChild(sc);
+    });
 
     var hist = el('div'); hist.id = 't-hist'; box.appendChild(hist);
     renderTestsHistory();
@@ -2006,6 +2039,7 @@
   function renderTestsHistory() {
     var box = $('t-hist');
     if (!box) return;
+    tStatus();
     box.textContent = '';
     if (!tests.rows || !tests.rows.length) return;
     var c = card('Mes séances', 'G et D : drives ratés à gauche et à droite.');
@@ -2023,28 +2057,37 @@
     } catch (e) { /* hors ligne : la saisie reste possible */ }
   }
 
-  async function sendTests(d) {
-    hideMsg('t-msg');
-    var n = d.balls15.filter(Boolean).length;
-    if (n && n < 15) return setMsg('t-msg', 'Drive : ' + (15 - n) + ' balle(s) pas encore notée(s).', 'err');
+  function tSeq(d) {
     var seq = '';
     for (var i = 0; i < 15; i++) seq += d.balls15[i] || '';
-    if (!seq && d.wedging === '' && d.putting === '' && d.chip === '') return setMsg('t-msg', 'Renseigne au moins un test.', 'err');
-    if (SIM) return setMsg('t-msg', 'Mode simulation : rien n’est écrit.', 'ok');
-    var btn = $('t-send'); btn.disabled = true; btn.textContent = 'Envoi…';
+    return seq;
+  }
+
+  async function sendTest(d, part) {
+    var key = part[0], msgId = 't-msg-' + key, who = state.session.player;
+    hideMsg(msgId);
+    var value = key === 'drive' ? tSeq(d) : d[key];
+    if (key === 'drive' && value.length < 15) return setMsg(msgId, 'Drive : ' + (15 - value.length) + ' balle(s) pas encore notée(s).', 'err');
+    if (value === '') return setMsg(msgId, 'Saisis ton score avant de valider.', 'err');
+    if (SIM) return setMsg(msgId, 'Mode simulation : rien n’est écrit.', 'ok');
+    var body = { action: 'tests_submit', player: who, pin: state.session.pin, date: d.date, seq: '', wedging: '', putting: '', chip: '' };
+    body[key === 'drive' ? 'seq' : key] = value;
+    var btn = $('t-send-' + key); btn.disabled = true; btn.textContent = 'Envoi…';
     try {
-      var res = await post({ action: 'tests_submit', player: state.session.player, pin: state.session.pin, date: d.date, seq: seq, wedging: d.wedging, putting: d.putting, chip: d.chip });
+      var res = await post(body);
+      if (!state.session || state.session.player !== who) return;
       if (res.ok) {
-        drop('stats.tdraft'); tests.rows = res.rows;
-        renderTests();
-        setMsg('t-msg', 'Enregistré.', 'ok');
+        /* Si la saisie a changé pendant l'envoi ou si la date a changé, l'atelier reste à valider. */
+        if (d.date === body.date && (key === 'drive' ? tSeq(d) : d[key]) === value) d.saved[key] = true;
+        tStore(d); tests.rows = res.rows; renderTestsHistory();
+        setMsg(msgId, 'Enregistré.', 'ok');
       } else {
-        handleServerError(res.error || { code: 'SERVER', message: 'Erreur inconnue.' }, 't-msg');
+        handleServerError(res.error || { code: 'SERVER', message: 'Erreur inconnue.' }, msgId);
       }
     } catch (e) {
-      setMsg('t-msg', 'Pas de réseau. Ta saisie reste sur ce téléphone : touche « Enregistrer » plus tard.', 'err');
+      setMsg(msgId, 'Pas de réseau. Ta saisie reste sur ce téléphone : touche « Valider » plus tard.', 'err');
     } finally {
-      btn.disabled = false; btn.textContent = 'Enregistrer mes tests';
+      btn.disabled = false; btn.textContent = 'Valider ' + part[1];
     }
   }
 
