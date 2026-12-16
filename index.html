@@ -16,8 +16,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
-<link rel="stylesheet" href="styles.css?v=31">
-<script src="theme.js?v=31"></script>
+<link rel="stylesheet" href="styles.css?v=32">
+<script src="theme.js?v=32"></script>
 <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
 </head>
 <body>
@@ -84,7 +84,7 @@
       <button type="button" role="tab" id="tab-s-mental" aria-selected="false" hidden>Mental</button>
     </nav>
     <div class="msg" id="s-msg" role="status" hidden></div>
-    <div id="view-s-sum"><div id="s-sum-body"></div></div>
+    <div id="view-s-sum"><div id="s-tests-body"></div><div id="s-sum-body"></div></div>
     <div id="view-s-players" hidden><div id="s-players-body"></div></div>
     <div id="view-s-rank" hidden><div id="s-rank-body"></div></div>
     <div id="view-s-cal" hidden><div id="s-cal-body"></div></div>
@@ -121,6 +121,11 @@
     </nav>
 
     <div id="view-form">
+      <div class="seg" id="kind-seg" role="group" aria-label="Tour ou tests">
+        <button type="button" id="kind-round" aria-pressed="true">Un tour</button>
+        <button type="button" id="kind-tests" aria-pressed="false">Tests d’entraînement</button>
+      </div>
+      <div id="tests-box" hidden></div>
       <form id="form" class="card" novalidate autocomplete="off">
         <fieldset>
           <legend>Le tour</legend>
@@ -232,7 +237,7 @@
   </section>
 
 </main>
-<script src="config.js?v=31"></script>
-<script src="app.js?v=31"></script>
+<script src="config.js?v=32"></script>
+<script src="app.js?v=32"></script>
 </body>
 </html>

@@ -135,6 +135,7 @@
     updateLive();
     updatePending();
     showIosHint();
+    setKind('round');
     selectTab('form');
     if (/[?&]tab=cal(&|$)/.test(window.location.search)) selectTab('cal');   // ouverture depuis une notification de rappel
     show('app');
@@ -1460,6 +1461,7 @@
       $('view-s-' + t).hidden = t !== name;
       $('tab-s-' + t).setAttribute('aria-selected', String(t === name));
     });
+    if (name === 'sum') loadStaffTests();
     if (name === 'cal') loadStaffCal();
     else if (name === 'mental') loadMental();
     else { renderStaffCurrent(); if (!state.ov) refreshOverview(); }
@@ -1889,5 +1891,186 @@
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () { /* sans cache hors ligne */ }); });
   }
+  /* ---------- Tests d'entraînement ---------- */
+
+  var T_SCORES = [['wedging', 'Wedging', 9, 'paliers validés'], ['putting', 'Putting court', 24, 'putts rentrés'], ['chip', 'Chip-putt', 9, 'balles en 2 coups ou moins']];
+  var T_SERIES = ['Balles 1 à 5 : une balle ratée vaut 0', 'Balles 6 à 10 : ratée à droite = −1', 'Balles 11 à 15 : ratée à gauche = −1'];
+  var tests = { rows: null };
+
+  function tDraft() {
+    var d = load('stats.tdraft', null);
+    if (!d || d.player !== state.session.player) d = { player: state.session.player, date: state.data.today, balls15: [], wedging: '', putting: '', chip: '' };
+    return d;
+  }
+
+  function driveScore(a) {
+    var s = 0;
+    for (var i = 0; i < 15; i++) {
+      if (a[i] === 'P') s += 1;
+      else if (i >= 5 && i < 10 && a[i] === 'D') s -= 1;
+      else if (i >= 10 && a[i] === 'G') s -= 1;
+    }
+    return s;
+  }
+
+  function setKind(kind) {
+    $('kind-round').setAttribute('aria-pressed', String(kind === 'round'));
+    $('kind-tests').setAttribute('aria-pressed', String(kind === 'tests'));
+    $('form').hidden = kind !== 'round';
+    $('tests-box').hidden = kind !== 'tests';
+    if (kind === 'tests') { renderTests(); loadTests(); }
+  }
+  $('kind-round').addEventListener('click', function () { setKind('round'); });
+  $('kind-tests').addEventListener('click', function () { setKind('tests'); });
+
+  function tField(box, id, label, value, min, max, onInput) {
+    var l = el('label', null, label); l.setAttribute('for', id);
+    var i = el('input'); i.id = id; i.type = 'number'; i.inputMode = 'numeric'; i.min = min; i.max = max; i.step = 1; i.value = value;
+    i.addEventListener('input', function () { onInput(i.value.trim()); });
+    box.appendChild(l); box.appendChild(i);
+  }
+
+  function renderTests() {
+    var box = $('tests-box'); box.textContent = '';
+    var d = tDraft();
+    var keep = function () { save('stats.tdraft', d); };
+    var c = card('Saisir mes tests', 'Tu peux enregistrer après chaque atelier : les scores d’une même date se complètent.');
+
+    var dl = el('label', null, 'Date'); dl.setAttribute('for', 't-date');
+    var di = el('input'); di.id = 't-date'; di.type = 'date'; di.max = state.data.today; di.value = d.date;
+    di.addEventListener('change', function () { d.date = di.value; keep(); });
+    c.appendChild(dl); c.appendChild(di);
+
+    var total = el('div', 'live');
+    var count = function () {
+      var n = d.balls15.filter(Boolean).length;
+      total.textContent = 'Drive : ' + (n ? driveScore(d.balls15) + ' / 15 · ' + n + ' balle' + (n > 1 ? 's notées' : ' notée') + ' sur 15' : 'note tes 15 balles');
+    };
+    c.appendChild(el('h2', 't-title', 'Drive (15 balles, piste de 25 m)'));
+    for (var i = 0; i < 15; i++) {
+      if (i % 5 === 0) c.appendChild(el('p', 'hint small', T_SERIES[i / 5]));
+      var row = el('div', 'ball');
+      row.appendChild(el('span', 'hint', String(i + 1)));
+      [['G', 'Gauche'], ['P', 'Piste'], ['D', 'Droite']].forEach(function (o) {
+        var idx = i;
+        var b = el('button', null, o[1]); b.type = 'button';
+        b.setAttribute('aria-pressed', String(d.balls15[idx] === o[0]));
+        b.addEventListener('click', function () {
+          d.balls15[idx] = d.balls15[idx] === o[0] ? '' : o[0];
+          Array.prototype.forEach.call(b.parentNode.querySelectorAll('button'), function (x) { x.setAttribute('aria-pressed', String(x === b && !!d.balls15[idx])); });
+          keep(); count();
+        });
+        row.appendChild(b);
+      });
+      c.appendChild(row);
+    }
+    count(); c.appendChild(total);
+
+    T_SCORES.forEach(function (t) {
+      tField(c, 't-' + t[0], t[1] + ' — ' + t[3] + ' sur ' + t[2], d[t[0]], 0, t[2], function (v) { d[t[0]] = v; keep(); });
+    });
+
+    var send = el('button', null, 'Enregistrer mes tests'); send.type = 'button'; send.id = 't-send';
+    var msg = el('div', 'msg'); msg.id = 't-msg'; msg.hidden = true; msg.setAttribute('role', 'alert');
+    send.addEventListener('click', function () { sendTests(d); });
+    c.appendChild(send); c.appendChild(msg);
+    box.appendChild(c);
+
+    var hist = el('div'); hist.id = 't-hist'; box.appendChild(hist);
+    renderTestsHistory();
+  }
+
+  function testsTable(rows, firstLabel, firstOf) {
+    var tb = el('table', 'stats tests');
+    var head = el('tr');
+    [firstLabel, 'Drive', 'Wedg.', 'Putt.', 'Chip'].forEach(function (h) { head.appendChild(el('th', null, h)); });
+    tb.appendChild(head);
+    rows.forEach(function (r) {
+      var tr = el('tr');
+      tr.appendChild(el('th', null, firstOf(r)));
+      var show = function (v, max) { return v === null || v === undefined ? '–' : v + '/' + max; };
+      var td = el('td', null, show(r.drive, 15));
+      if (r.seq) {
+        var g = r.seq.split('G').length - 1, dr = r.seq.split('D').length - 1;
+        td.appendChild(el('small', null, 'G ' + g + ' · D ' + dr));
+      }
+      tr.appendChild(td);
+      tr.appendChild(el('td', null, show(r.wedging, 9)));
+      tr.appendChild(el('td', null, show(r.putting, 24)));
+      tr.appendChild(el('td', null, show(r.chip, 9)));
+      tb.appendChild(tr);
+    });
+    return tb;
+  }
+
+  function renderTestsHistory() {
+    var box = $('t-hist');
+    if (!box) return;
+    box.textContent = '';
+    if (!tests.rows || !tests.rows.length) return;
+    var c = card('Mes séances', 'G et D : drives ratés à gauche et à droite.');
+    c.appendChild(testsTable(tests.rows, 'Date', function (r) { return frDate(r.date); }));
+    box.appendChild(c);
+  }
+
+  async function loadTests() {
+    var who = state.session.player;
+    tests.rows = null;
+    try {
+      var res = await post({ action: 'tests', player: who, pin: state.session.pin });
+      if (!state.session || state.session.player !== who) return;
+      if (res.ok) { tests.rows = res.rows; renderTestsHistory(); }
+    } catch (e) { /* hors ligne : la saisie reste possible */ }
+  }
+
+  async function sendTests(d) {
+    hideMsg('t-msg');
+    var n = d.balls15.filter(Boolean).length;
+    if (n && n < 15) return setMsg('t-msg', 'Drive : ' + (15 - n) + ' balle(s) pas encore notée(s).', 'err');
+    var seq = '';
+    for (var i = 0; i < 15; i++) seq += d.balls15[i] || '';
+    if (!seq && d.wedging === '' && d.putting === '' && d.chip === '') return setMsg('t-msg', 'Renseigne au moins un test.', 'err');
+    if (SIM) return setMsg('t-msg', 'Mode simulation : rien n’est écrit.', 'ok');
+    var btn = $('t-send'); btn.disabled = true; btn.textContent = 'Envoi…';
+    try {
+      var res = await post({ action: 'tests_submit', player: state.session.player, pin: state.session.pin, date: d.date, seq: seq, wedging: d.wedging, putting: d.putting, chip: d.chip });
+      if (res.ok) {
+        drop('stats.tdraft'); tests.rows = res.rows;
+        renderTests();
+        setMsg('t-msg', 'Enregistré.', 'ok');
+      } else {
+        handleServerError(res.error || { code: 'SERVER', message: 'Erreur inconnue.' }, 't-msg');
+      }
+    } catch (e) {
+      setMsg('t-msg', 'Pas de réseau. Ta saisie reste sur ce téléphone : touche « Enregistrer » plus tard.', 'err');
+    } finally {
+      btn.disabled = false; btn.textContent = 'Enregistrer mes tests';
+    }
+  }
+
+  /* -- staff : résultats de toute l'équipe, par date -- */
+
+  async function loadStaffTests() {
+    var box = $('s-tests-body');
+    box.textContent = '';
+    try {
+      var res = await postStaff('staff_tests');
+      if (!state.staff || !res.ok || !res.rows.length) return;
+      var dates = res.rows.map(function (r) { return r.date; }).filter(function (v, i, a) { return a.indexOf(v) === i; });
+      var c = card('Tests d’entraînement', 'G et D : drives ratés à gauche et à droite.');
+      var sel = el('select'); sel.setAttribute('aria-label', 'Date de la séance');
+      dates.forEach(function (v) { var o = el('option', null, frDate(v)); o.value = v; sel.appendChild(o); });
+      var holder = el('div');
+      var draw = function () {
+        holder.textContent = '';
+        holder.appendChild(testsTable(res.rows.filter(function (r) { return r.date === sel.value; }), 'Joueur', function (r) { return r.player; }));
+      };
+      sel.addEventListener('change', draw);
+      c.appendChild(sel); c.appendChild(holder); draw();
+      box.textContent = '';
+      box.appendChild(c);
+    } catch (e) { /* hors ligne : la synthèse reste affichée */ }
+  }
+
   boot();
 })();

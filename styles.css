@@ -386,3 +386,11 @@ input, select, textarea { border-color: var(--glass-line); -webkit-backdrop-filt
 #push-box .push .state { margin: 8px 0 0; font-size: .92rem; }
 #push-box .push button.pres-btn { margin-top: 10px; }
 #push-box .push button.link { margin-top: 4px; padding-left: 0; }
+
+/* Tests d'entraînement */
+#tests-box .card, #t-hist .card { margin-bottom: 12px; }
+.t-title { margin-top: 18px; }
+.ball { display: grid; grid-template-columns: 1.6em 1fr 1fr 1fr; gap: 6px; align-items: center; margin-bottom: 6px; }
+.ball button { margin: 0; min-height: 40px; padding: 8px 4px; background: transparent; color: var(--muted); border: 1px solid var(--line); font-size: .9rem; }
+.ball button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+table.tests td small { display: block; color: var(--muted); font-weight: 400; }
