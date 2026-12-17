@@ -1893,25 +1893,26 @@
   }
   /* ---------- Tests d'entraînement ---------- */
 
-  var T_SCORES = [['wedging', 'Wedging', 9, 'paliers validés'], ['putting', 'Putting court', 24, 'putts rentrés'], ['chip', 'Chip-putt', 9, 'balles en 2 coups ou moins']];
+  var T_SCORES = [['bunker', 'Bunker au fer 6 (10 balles)', 10, 'balles bien contactées'], ['wedging', 'Wedging', 9, 'paliers validés'], ['putting', 'Putting court', 24, 'putts rentrés'], ['chip', 'Chip-putt', 9, 'balles en 2 coups ou moins']];
   var T_SERIES = ['Balles 1 à 5 : une balle ratée vaut 0', 'Balles 6 à 10 : ratée à droite = −1', 'Balles 11 à 15 : ratée à gauche = −1'];
-  var T_PARTS = [['drive', 'le drive', 15], ['wedging', 'le wedging', 9], ['putting', 'le putting court', 24], ['chip', 'le chip-putt', 9]];
+  var T_PARTS = [['drive', 'le drive', 15], ['bunker', 'le bunker', 10], ['wedging', 'le wedging', 9], ['putting', 'le putting court', 24], ['chip', 'le chip-putt', 9]];
   var tests = { rows: null, cur: null };
 
-  function tEmpty() { return { player: state.session.player, date: state.data.today, balls15: [], wedging: '', putting: '', chip: '' }; }
-  function tPending(d) { return d.balls15.some(Boolean) || d.wedging !== '' || d.putting !== '' || d.chip !== ''; }
+  function tEmpty() { return { player: state.session.player, date: state.data.today, balls15: [], bunker: '', wedging: '', putting: '', chip: '' }; }
+  function tPending(d) { return d.balls15.some(Boolean) || !!d.bunker || d.wedging !== '' || d.putting !== '' || d.chip !== ''; }
 
   /* Le téléphone ne garde que les ateliers pas encore validés. */
   function tDraft() {
     var d = load('stats.tdraft', null);
     if (!d || d.player !== state.session.player || !tPending(d)) d = tEmpty();
+    if (d.bunker === undefined) d.bunker = '';   // brouillon d'une version précédente
     d.saved = {};
     return d;
   }
 
   function tStore(d) {
     var c = { player: d.player, date: d.date, balls15: d.saved.drive ? [] : d.balls15 };
-    ['wedging', 'putting', 'chip'].forEach(function (k) { c[k] = d.saved[k] ? '' : d[k]; });
+    ['bunker', 'wedging', 'putting', 'chip'].forEach(function (k) { c[k] = d.saved[k] ? '' : d[k]; });
     if (tPending(c)) save('stats.tdraft', c); else drop('stats.tdraft');
   }
 
@@ -2016,7 +2017,7 @@
   function testsTable(rows, firstLabel, firstOf, extra) {
     var tb = el('table', 'stats tests');
     var head = el('tr');
-    [firstLabel, 'Drive', 'Wedg.', 'Putt.', 'Chip'].forEach(function (h) { head.appendChild(el('th', null, h)); });
+    [firstLabel, 'Drive', 'Bunk.', 'Wedg.', 'Putt.', 'Chip'].forEach(function (h) { head.appendChild(el('th', null, h)); });
     tb.appendChild(head);
     rows.forEach(function (r) {
       var tr = el('tr');
@@ -2030,6 +2031,7 @@
         td.appendChild(el('small', null, 'G ' + g + ' · D ' + dr));
       }
       tr.appendChild(td);
+      tr.appendChild(el('td', null, show(r.bunker, 10)));
       tr.appendChild(el('td', null, show(r.wedging, 9)));
       tr.appendChild(el('td', null, show(r.putting, 24)));
       tr.appendChild(el('td', null, show(r.chip, 9)));
@@ -2072,7 +2074,7 @@
     if (key === 'drive' && value.length < 15) return setMsg(msgId, 'Drive : ' + (15 - value.length) + ' balle(s) pas encore notée(s).', 'err');
     if (value === '') return setMsg(msgId, 'Saisis ton score avant de valider.', 'err');
     if (SIM) return setMsg(msgId, 'Mode simulation : rien n’est écrit.', 'ok');
-    var body = { action: 'tests_submit', player: who, pin: state.session.pin, date: d.date, seq: '', wedging: '', putting: '', chip: '' };
+    var body = { action: 'tests_submit', player: who, pin: state.session.pin, date: d.date, seq: '', bunker: '', wedging: '', putting: '', chip: '' };
     body[key === 'drive' ? 'seq' : key] = value;
     var btn = $('t-send-' + key); btn.disabled = true; btn.textContent = 'Envoi…';
     try {
@@ -2098,7 +2100,7 @@
   function testsSummary(rows) {
     var box = el('div');
     var has = function (r, k) { return r[k] !== null && r[k] !== undefined; };
-    var names = { drive: 'Drive', wedging: 'Wedging', putting: 'Putting', chip: 'Chip-putt' };
+    var names = { drive: 'Drive', bunker: 'Bunker', wedging: 'Wedging', putting: 'Putting', chip: 'Chip-putt' };
     var tb = el('table', 'stats tests');
     var head = el('tr');
     ['Atelier', 'Moyenne', 'Meilleur', 'Saisies'].forEach(function (h) { head.appendChild(el('th', null, h)); });
